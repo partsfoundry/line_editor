@@ -110,7 +110,7 @@ pub use raw_queue::{MAXIMUM_RAW_QUEUE_BYTES, RawQueue};
 /// [`handoff::Writer`] writes a blob into the caller's buffer and [`handoff::Reader`] reads one
 /// back; [`LineEditor::save`] and [`LineEditor::restore`], and the same pair on [`RawQueue`],
 /// fill and empty it. The encoding is this crate's own and versioned: a build refuses a blob
-/// written in another layout and reports which one it met ([`handoff::Refusal`]).
+/// written in another layout and reports which one it met ([`handoff::RestoreError`]).
 ///
 /// With every buffer full the editor's part is 2688 bytes, header included, and a raw queue's part
 /// is 68 more, so both fit one 4 KiB page.

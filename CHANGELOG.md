@@ -14,9 +14,9 @@ sentence beside it.
 - `RawQueue::read` moves queued bytes into a buffer of the caller's size, in place of
   `pop_up_to_eight`.
 - The handoff encoding is private: `LineEditor::restore` and `RawQueue::restore` build a value
-  from a `Reader`, `Writer::finish` returns a `Result`, and `Refusal` says why a blob was refused
-  and implements `Error`.
-- `LineEditor`, `RawQueue`, `Writer` and `Reader` implement `Debug`, and `Event` and `Refusal` are
+  from a `Reader`, `Writer::finish` returns a `Result`, and two error types say why a blob was
+  not saved (`SaveError`) or not restored (`RestoreError`); each implements `Error`.
+- `LineEditor`, `RawQueue`, `Writer` and `Reader` implement `Debug`, and `Event`, `SaveError` and `RestoreError` are
   non-exhaustive and implement `Hash`.
 - The editor accepts UTF-8 text and edits it one character at a time.
 - The documentation describes the crate in its own terms, every fallible function has an Errors

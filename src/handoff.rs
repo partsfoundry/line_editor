@@ -51,7 +51,7 @@ const LAYOUT: u32 = 1;
 /// let n = queue.read(&mut bytes);
 /// assert_eq!(&bytes[..n], b"typed ahead");
 /// assert_eq!(editor.pending(), (&b""[..], 0));
-/// # Ok::<(), line_editor::handoff::Refusal>(())
+/// # Ok::<(), Box<dyn core::error::Error>>(())
 /// ```
 pub struct Writer<'a> {
     buffer: &'a mut [u8],
@@ -103,11 +103,11 @@ impl<'a> Writer<'a> {
     ///
     /// # Errors
     ///
-    /// [`Refusal::BufferTooSmall`] when the buffer ran out before everything saved into it was
+    /// [`SaveError::BufferTooSmall`] when the buffer ran out before everything saved into it was
     /// written. Nothing in the buffer is then a blob to restore.
-    pub fn finish(self) -> Result<usize, Refusal> {
+    pub fn finish(self) -> Result<usize, SaveError> {
         if self.full {
-            Err(Refusal::BufferTooSmall)
+            Err(SaveError::BufferTooSmall)
         } else {
             Ok(self.at)
         }
@@ -135,72 +135,97 @@ impl fmt::Debug for Writer<'_> {
 /// A buffer that holds no blob, such as one never written, is refused with its reason.
 ///
 /// ```
-/// use line_editor::handoff::{Reader, Refusal};
+/// use line_editor::handoff::{Reader, RestoreError};
 ///
 /// let never_written = [0u8; 64];
-/// assert_eq!(Reader::new(&never_written).err(), Some(Refusal::NoBlob));
+/// assert_eq!(Reader::new(&never_written).err(), Some(RestoreError::NoBlob));
 /// ```
 pub struct Reader<'a> {
     buffer: &'a [u8],
     at: usize,
 }
 
-/// Why a blob was not saved or restored.
+/// Why a blob was not saved: the buffer being saved into is too short.
 ///
 /// More reasons may follow in a minor release, so a `match` on one ends in a wildcard arm.
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
 #[non_exhaustive]
-pub enum Refusal {
+pub enum SaveError {
+    /// The buffer being saved into is too short for the blob.
+    BufferTooSmall,
+}
+
+impl fmt::Display for SaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SaveError::BufferTooSmall => {
+                f.write_str("the buffer is too short for the handoff blob")
+            }
+        }
+    }
+}
+
+impl core::error::Error for SaveError {}
+
+/// Why a blob was not restored.
+///
+/// More reasons may follow in a minor release, so a `match` on one ends in a wildcard arm.
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
+#[non_exhaustive]
+pub enum RestoreError {
     /// The buffer does not start with a blob's header: there is no blob at all.
     NoBlob,
-    /// The blob is in a layout this build does not read; carries that layout.
-    Layout(u32),
+    /// The blob is in a layout this build does not read.
+    #[non_exhaustive]
+    UnsupportedLayout {
+        /// The layout the blob is in.
+        layout: u32,
+    },
     /// The blob ends before the state being restored does.
     Truncated,
     /// A field of the blob is longer than the buffer it restores into.
     FieldTooLong,
     /// A field holds a value the state cannot take, such as a cursor past the end of its line.
     Malformed,
-    /// The buffer being saved into is too short for the blob.
-    BufferTooSmall,
 }
 
-impl fmt::Display for Refusal {
+impl fmt::Display for RestoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Refusal::NoBlob => f.write_str("no line editor handoff blob in the buffer"),
-            Refusal::Layout(layout) => write!(
+            RestoreError::NoBlob => f.write_str("no line editor handoff blob in the buffer"),
+            RestoreError::UnsupportedLayout { layout } => write!(
                 f,
                 "the handoff blob is in layout {layout}, and this build reads only layout {LAYOUT}"
             ),
-            Refusal::Truncated => f.write_str("the handoff blob ends early"),
-            Refusal::FieldTooLong => {
+            RestoreError::Truncated => f.write_str("the handoff blob ends early"),
+            RestoreError::FieldTooLong => {
                 f.write_str("a handoff blob field is longer than the buffer it restores into")
             }
-            Refusal::Malformed => f.write_str("a handoff blob field holds a value out of range"),
-            Refusal::BufferTooSmall => f.write_str("the buffer is too short for the handoff blob"),
+            RestoreError::Malformed => {
+                f.write_str("a handoff blob field holds a value out of range")
+            }
         }
     }
 }
 
-impl core::error::Error for Refusal {}
+impl core::error::Error for RestoreError {}
 
 impl<'a> Reader<'a> {
     /// Open the blob at the start of `buffer`, checking its header.
     ///
     /// # Errors
     ///
-    /// - [`Refusal::NoBlob`] when the buffer does not start with a blob's header.
-    /// - [`Refusal::Layout`] when the blob is in a layout this build does not read.
-    /// - [`Refusal::Truncated`] when the buffer ends inside the header.
-    pub fn new(buffer: &'a [u8]) -> Result<Self, Refusal> {
+    /// - [`RestoreError::NoBlob`] when the buffer does not start with a blob's header.
+    /// - [`RestoreError::UnsupportedLayout`] when the blob is in a layout this build does not read.
+    /// - [`RestoreError::Truncated`] when the buffer ends inside the header.
+    pub fn new(buffer: &'a [u8]) -> Result<Self, RestoreError> {
         let mut r = Reader { buffer, at: 0 };
-        if r.u32().map_err(|_| Refusal::NoBlob)? != MAGIC {
-            return Err(Refusal::NoBlob);
+        if r.u32().map_err(|_| RestoreError::NoBlob)? != MAGIC {
+            return Err(RestoreError::NoBlob);
         }
         let layout = r.u32()?;
         if layout != LAYOUT {
-            return Err(Refusal::Layout(layout));
+            return Err(RestoreError::UnsupportedLayout { layout });
         }
         Ok(r)
     }
@@ -212,25 +237,28 @@ impl<'a> Reader<'a> {
     }
 
     /// Read `n` bytes.
-    fn bytes(&mut self, n: usize) -> Result<&'a [u8], Refusal> {
-        let end = self.at.checked_add(n).ok_or(Refusal::Truncated)?;
-        let out = self.buffer.get(self.at..end).ok_or(Refusal::Truncated)?;
+    fn bytes(&mut self, n: usize) -> Result<&'a [u8], RestoreError> {
+        let end = self.at.checked_add(n).ok_or(RestoreError::Truncated)?;
+        let out = self
+            .buffer
+            .get(self.at..end)
+            .ok_or(RestoreError::Truncated)?;
         self.at = end;
         Ok(out)
     }
 
     /// Read a little-endian word.
-    fn u32(&mut self) -> Result<u32, Refusal> {
+    fn u32(&mut self) -> Result<u32, RestoreError> {
         let b = self.bytes(4)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 
     /// Read a length-prefixed field into `out`, returning its length. A field longer than `out`
     /// is refused rather than truncated.
-    fn field(&mut self, out: &mut [u8]) -> Result<usize, Refusal> {
+    fn field(&mut self, out: &mut [u8]) -> Result<usize, RestoreError> {
         let n = self.u32()? as usize;
         if n > out.len() {
-            return Err(Refusal::FieldTooLong);
+            return Err(RestoreError::FieldTooLong);
         }
         out[..n].copy_from_slice(self.bytes(n)?);
         Ok(n)
@@ -268,22 +296,22 @@ impl LineEditor {
     ///
     /// # Errors
     ///
-    /// - [`Refusal::Truncated`] when the blob ends before the editor's state does.
-    /// - [`Refusal::FieldTooLong`] when a line, the kill buffer or the prompt is longer than this
+    /// - [`RestoreError::Truncated`] when the blob ends before the editor's state does.
+    /// - [`RestoreError::FieldTooLong`] when a line, the kill buffer or the prompt is longer than this
     ///   build holds.
-    /// - [`Refusal::Malformed`] when the cursor lies past the end of its line or inside one of its
+    /// - [`RestoreError::Malformed`] when the cursor lies past the end of its line or inside one of its
     ///   characters.
     ///
     /// On any of them nothing is returned, so no half-restored editor reaches the caller.
     ///
     /// The editor comes back by value, 3,328 bytes on a 64-bit target, so it passes through the
     /// caller's stack; a caller with a small stack restores into a `static` rather than a local.
-    pub fn restore(reader: &mut Reader<'_>) -> Result<LineEditor, Refusal> {
+    pub fn restore(reader: &mut Reader<'_>) -> Result<LineEditor, RestoreError> {
         let mut editor = LineEditor::new();
         editor.length_bytes = reader.field(&mut editor.buffer)?;
         let cursor = reader.u32()? as usize;
         if cursor > editor.length_bytes || editor.splits_a_character(cursor) {
-            return Err(Refusal::Malformed);
+            return Err(RestoreError::Malformed);
         }
         editor.cursor = cursor;
         editor.kill_length_bytes = reader.field(&mut editor.kill)?;
@@ -315,10 +343,10 @@ impl RawQueue {
     ///
     /// # Errors
     ///
-    /// - [`Refusal::Truncated`] when the blob ends before the queue's bytes do.
-    /// - [`Refusal::FieldTooLong`] when the blob holds more bytes than
+    /// - [`RestoreError::Truncated`] when the blob ends before the queue's bytes do.
+    /// - [`RestoreError::FieldTooLong`] when the blob holds more bytes than
     ///   [`MAXIMUM_RAW_QUEUE_BYTES`].
-    pub fn restore(reader: &mut Reader<'_>) -> Result<RawQueue, Refusal> {
+    pub fn restore(reader: &mut Reader<'_>) -> Result<RawQueue, RestoreError> {
         let mut buffer = [0u8; MAXIMUM_RAW_QUEUE_BYTES];
         let n = reader.field(&mut buffer)?;
         let mut queue = RawQueue::new();

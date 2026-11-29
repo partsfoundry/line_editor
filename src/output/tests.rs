@@ -79,3 +79,35 @@ fn a_trait_object_is_a_sink() {
     expand_output(b"c\n", out);
     assert_eq!(buffer.0, b"> ab> abc\r\n");
 }
+
+/// A mutable borrow of a sink is a sink: a function that takes a sink by value accepts `&mut`
+/// of a concrete sink and of a `dyn Sink`, every put reaches the borrowed sink unchanged and in
+/// order, and the caller keeps the sink afterward.
+#[test]
+fn a_mutable_borrow_of_a_sink_is_a_sink() {
+    struct Puts(Vec<Vec<u8>>);
+    impl Sink for Puts {
+        fn put(&mut self, b: &[u8]) {
+            self.0.push(b.to_vec());
+        }
+    }
+    fn send<S: Sink>(mut sink: S) {
+        sink.put(b"ab");
+        sink.put(b"\x1b[1m");
+    }
+    let mut concrete = Puts(Vec::new());
+    send(&mut concrete);
+    assert_eq!(concrete.0, [b"ab".to_vec(), b"\x1b[1m".to_vec()]);
+
+    let mut dynamic = Puts(Vec::new());
+    send(&mut dynamic as &mut dyn Sink);
+    assert_eq!(dynamic.0, [b"ab".to_vec(), b"\x1b[1m".to_vec()]);
+
+    let mut nested = Puts(Vec::new());
+    send(&mut &mut nested);
+    assert_eq!(nested.0.len(), 2);
+
+    let mut expanded = Puts(Vec::new());
+    expand_output(b"x\ny", &mut &mut expanded);
+    assert_eq!(expanded.0, [b"x".to_vec(), b"\r\n".to_vec(), b"y".to_vec()]);
+}

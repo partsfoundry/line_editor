@@ -42,6 +42,16 @@ pub trait Sink {
     fn put(&mut self, bytes: &[u8]);
 }
 
+/// A mutable borrow of a sink is a sink, as a mutable borrow of a writer is a writer for
+/// `core::fmt::Write` and `embedded_io::Write`. A function that takes a sink by value can then be
+/// handed `&mut sink`, and the caller keeps the sink afterward. It forwards every byte unchanged.
+impl<S: Sink + ?Sized> Sink for &mut S {
+    #[inline]
+    fn put(&mut self, bytes: &[u8]) {
+        (**self).put(bytes);
+    }
+}
+
 /// Output-side processing: translate `\n` to `\r\n` so applications can speak Unix newlines to
 /// a serial terminal that wants a carriage return. Everything else, ANSI included, passes
 /// through untouched: the terminal belongs to the application when it is printing.

@@ -9,6 +9,8 @@ sentence beside it.
 - `LineEditor::feed` returns `Option<Event>`, and `Event::None` is gone, so a caller matches only
   real events.
 - Every function that takes a sink accepts a `dyn Sink` as well as a concrete one.
+- A mutable borrow of a sink is a sink, so a function that takes a sink by value accepts `&mut sink`
+  and the caller keeps the sink.
 - `RawQueue::read` moves queued bytes into a buffer of the caller's size, in place of
   `pop_up_to_eight`.
 - The handoff encoding is private: `LineEditor::restore` and `RawQueue::restore` build a value

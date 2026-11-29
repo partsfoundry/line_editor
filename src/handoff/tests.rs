@@ -59,28 +59,28 @@ fn a_handed_off_discipline_carries_on_where_the_old_one_stopped() {
 fn a_blob_in_another_layout_or_none_at_all_is_refused() {
     assert_eq!(
         handoff::Reader::new(&[0u8; 16]).err(),
-        Some(handoff::Refusal::NoBlob)
+        Some(handoff::RestoreError::NoBlob)
     );
     let mut page = [0u8; 16];
     page[..4].copy_from_slice(&handoff::MAGIC.to_le_bytes());
     page[4..8].copy_from_slice(&2u32.to_le_bytes());
     assert_eq!(
         handoff::Reader::new(&page).err(),
-        Some(handoff::Refusal::Layout(2))
+        Some(handoff::RestoreError::UnsupportedLayout { layout: 2 })
     );
     assert_eq!(
         handoff::Reader::new(&page[..6]).err(),
-        Some(handoff::Refusal::Truncated)
+        Some(handoff::RestoreError::Truncated)
     );
     assert_eq!(
         handoff::Reader::new(&page[..2]).err(),
-        Some(handoff::Refusal::NoBlob)
+        Some(handoff::RestoreError::NoBlob)
     );
     let mut w = handoff::Writer::new(&mut page);
     w.field(&[1; 64]);
     assert_eq!(
         w.finish(),
-        Err(handoff::Refusal::BufferTooSmall),
+        Err(handoff::SaveError::BufferTooSmall),
         "a blob that does not fit must say so, not truncate"
     );
 }
@@ -89,20 +89,24 @@ fn a_blob_in_another_layout_or_none_at_all_is_refused() {
 #[test]
 fn a_refusal_is_an_error_that_says_why() {
     fn takes_an_error(_: &dyn core::error::Error) {}
-    takes_an_error(&handoff::Refusal::Truncated);
+    takes_an_error(&handoff::RestoreError::Truncated);
     assert_eq!(
-        handoff::Refusal::Layout(2).to_string(),
+        handoff::RestoreError::UnsupportedLayout { layout: 2 }.to_string(),
         "the handoff blob is in layout 2, and this build reads only layout 1"
     );
     for refusal in [
-        handoff::Refusal::NoBlob,
-        handoff::Refusal::Truncated,
-        handoff::Refusal::FieldTooLong,
-        handoff::Refusal::Malformed,
-        handoff::Refusal::BufferTooSmall,
+        handoff::RestoreError::NoBlob,
+        handoff::RestoreError::Truncated,
+        handoff::RestoreError::FieldTooLong,
+        handoff::RestoreError::Malformed,
     ] {
         assert!(!refusal.to_string().is_empty(), "{refusal:?}");
     }
+    assert_eq!(
+        handoff::SaveError::BufferTooSmall.to_string(),
+        "the buffer is too short for the handoff blob"
+    );
+    takes_an_error(&handoff::SaveError::BufferTooSmall);
 }
 
 /// **Each way a blob can be wrong has its own refusal**: one cut short, one whose field outgrows
@@ -120,7 +124,7 @@ fn a_bad_blob_is_refused_with_its_own_reason() {
     let mut r = handoff::Reader::new(&page[..n - 1]).unwrap();
     assert_eq!(
         LineEditor::restore(&mut r).err(),
-        Some(handoff::Refusal::Truncated)
+        Some(handoff::RestoreError::Truncated)
     );
 
     // The line's length word, at 8, claims a line longer than the editor holds.
@@ -129,7 +133,7 @@ fn a_bad_blob_is_refused_with_its_own_reason() {
     let mut r = handoff::Reader::new(&long[..n]).unwrap();
     assert_eq!(
         LineEditor::restore(&mut r).err(),
-        Some(handoff::Refusal::FieldTooLong)
+        Some(handoff::RestoreError::FieldTooLong)
     );
 
     // The cursor word, at 8 + 4 + 2, past the two-byte line.
@@ -138,7 +142,7 @@ fn a_bad_blob_is_refused_with_its_own_reason() {
     let mut r = handoff::Reader::new(&past[..n]).unwrap();
     assert_eq!(
         LineEditor::restore(&mut r).err(),
-        Some(handoff::Refusal::Malformed)
+        Some(handoff::RestoreError::Malformed)
     );
 
     // A raw queue's field longer than the queue holds.
@@ -148,7 +152,7 @@ fn a_bad_blob_is_refused_with_its_own_reason() {
     let mut r = handoff::Reader::new(&page[..n]).unwrap();
     assert_eq!(
         RawQueue::restore(&mut r).err(),
-        Some(handoff::Refusal::FieldTooLong)
+        Some(handoff::RestoreError::FieldTooLong)
     );
 }
 
@@ -163,7 +167,7 @@ fn a_blob_may_fill_its_buffer_exactly_and_no_more() {
     let mut short = [0u8; 7];
     assert_eq!(
         handoff::Writer::new(&mut short).finish(),
-        Err(handoff::Refusal::BufferTooSmall)
+        Err(handoff::SaveError::BufferTooSmall)
     );
     let mut page = [0u8; 12];
     let mut w = handoff::Writer::new(&mut page);
@@ -184,7 +188,7 @@ fn a_field_exactly_as_long_as_its_buffer_fits_and_one_longer_is_malformed() {
     assert_eq!(r.field(&mut five), Ok(5));
     assert_eq!(five, [7; 5]);
     let mut four = [0u8; 4];
-    assert_eq!(r.field(&mut four), Err(handoff::Refusal::FieldTooLong));
+    assert_eq!(r.field(&mut four), Err(handoff::RestoreError::FieldTooLong));
 }
 
 /// **The cursor a blob carries cannot lie past the line**: a cursor on the last byte or past
@@ -217,7 +221,7 @@ fn a_restored_cursor_stays_inside_its_line_and_history_keeps_its_place() {
     let mut r = handoff::Reader::new(&bad[..n]).unwrap();
     assert_eq!(
         LineEditor::restore(&mut r).err(),
-        Some(handoff::Refusal::Malformed)
+        Some(handoff::RestoreError::Malformed)
     );
     // And a cursor on the line's own end is not past it.
     bad[15..19].copy_from_slice(&3u32.to_le_bytes());
@@ -240,7 +244,7 @@ fn a_cursor_inside_a_character_is_malformed() {
     let mut r = handoff::Reader::new(&page[..n]).unwrap();
     assert_eq!(
         LineEditor::restore(&mut r).err(),
-        Some(handoff::Refusal::Malformed)
+        Some(handoff::RestoreError::Malformed)
     );
     page[15..19].copy_from_slice(&1u32.to_le_bytes());
     let mut r = handoff::Reader::new(&page[..n]).unwrap();

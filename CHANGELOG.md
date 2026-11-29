@@ -9,12 +9,14 @@ sentence beside it.
 - `LineEditor::feed` returns `Option<Event>`, and `Event::None` is gone, so a caller matches only
   real events.
 - Every function that takes a sink accepts a `dyn Sink` as well as a concrete one.
+- A mutable borrow of a sink is a sink, so a function that takes a sink by value accepts `&mut sink`
+  and the caller keeps the sink.
 - `RawQueue::read` moves queued bytes into a buffer of the caller's size, in place of
   `pop_up_to_eight`.
 - The handoff encoding is private: `LineEditor::restore` and `RawQueue::restore` build a value
-  from a `Reader`, `Writer::finish` returns a `Result`, and `Refusal` says why a blob was refused
-  and implements `Error`.
-- `LineEditor`, `RawQueue`, `Writer` and `Reader` implement `Debug`, and `Event` and `Refusal` are
+  from a `Reader`, `Writer::finish` returns a `Result`, and two error types say why a blob was
+  not saved (`SaveError`) or not restored (`RestoreError`); each implements `Error`.
+- `LineEditor`, `RawQueue`, `Writer` and `Reader` implement `Debug`, and `Event`, `SaveError` and `RestoreError` are
   non-exhaustive and implement `Hash`.
 - The editor accepts UTF-8 text and edits it one character at a time.
 - The documentation describes the crate in its own terms, every fallible function has an Errors

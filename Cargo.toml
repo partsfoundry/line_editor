@@ -1,6 +1,6 @@
 [package]
 name = "line_editor"
-version = "0.1.0"
+version = "0.1.0-pre.1"
 edition = "2024"
 rust-version = "1.88"
 description = "An allocation-free line editor for a serial terminal that does no input or output of its own"

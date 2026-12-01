@@ -3,5 +3,4 @@
 # A line without a reason is refused, and a line naming a survivor that no longer exists is
 # refused too, so this list can only shrink by a diff that says why.
 
-# Mutation census row carried from the source tree, as counts: caught 315, missed 3, timeout 9, unviable 21.
-# The 3 missed mutant(s) are not listed here because the census did not record which; the first weekly mutation run names each, and each goes below as `<file>:<line> # <reason>`.
+src/line_disc.rs:919 # a larger sequence buffer in csi_move sends the same bytes: only its first 3 + DIGITS bytes are ever written or put

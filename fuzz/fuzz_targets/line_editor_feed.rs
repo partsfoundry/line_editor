@@ -65,6 +65,9 @@ fn check(editor: &LineEditor) {
 fuzz_target!(|data: &[u8]| {
     let mut editor = LineEditor::new();
     let mut out = Counting { puts: 0 };
+    // A read is open from the start, so the first line's keystrokes echo; after a line ends, the
+    // editor echoes nothing until a `start_line` (0xf0) or `resume_line` (0xf1) call.
+    editor.start_line(b"", &mut out);
     let mut at = 0;
     while at < data.len() {
         let byte = data[at];

@@ -4,6 +4,19 @@
 
 use super::*;
 
+/// Asserts a property with a fixed message that a failing run names. Kani 0.68.0 prints a
+/// placeholder for an `assert!` message in a `no_std` crate, so the proofs call `kani::assert`.
+/// The lint pass compiles these harnesses under clippy against a stand-in for Kani that lacks
+/// `kani::assert`, so there the same check is an `assert!`.
+macro_rules! property {
+    ($condition:expr, $message:literal $(,)?) => {{
+        #[cfg(not(clippy))]
+        kani::assert($condition, $message);
+        #[cfg(clippy)]
+        assert!($condition, $message);
+    }};
+}
+
 /// A sink that keeps nothing: the proofs are about the editor's state, not its echo.
 struct Discard;
 
@@ -44,8 +57,14 @@ fn a_control_sequence_leaves_the_cursor_inside_the_line() {
     };
     let byte: u8 = kani::any();
     let _ = editor.continue_escape(state, byte, &mut Discard);
-    assert!(editor.cursor <= editor.length_bytes);
-    assert!(editor.length_bytes <= LONGEST);
+    property!(
+        editor.cursor <= editor.length_bytes,
+        "a control sequence left the cursor past the end of the line",
+    );
+    property!(
+        editor.length_bytes <= LONGEST,
+        "a control sequence grew the line",
+    );
 }
 
 /// Falsification: replayable `falsifications/line_disc.verification.a_range_delete_removes_exactly_its_range.patch`
@@ -69,17 +88,35 @@ fn a_range_delete_removes_exactly_its_range() {
         editor.buffer[b] = 0xb2;
     }
     editor.delete_range(a, b, &mut Discard);
-    assert_eq!(editor.length_bytes, length - (b - a));
+    property!(
+        editor.length_bytes == length - (b - a),
+        "the line did not shorten by the range",
+    );
     if cursor >= b {
-        assert_eq!(editor.cursor, cursor - (b - a));
+        property!(
+            editor.cursor == cursor - (b - a),
+            "a cursor at or past the range did not move back by the range",
+        );
     } else {
-        assert_eq!(editor.cursor, a);
+        property!(
+            editor.cursor == a,
+            "a cursor inside the range did not land at its start",
+        );
     }
-    assert!(editor.cursor <= editor.length_bytes);
+    property!(
+        editor.cursor <= editor.length_bytes,
+        "the delete left the cursor past the end of the line",
+    );
     if a > 0 {
-        assert_eq!(editor.buffer[a - 1], 0xa1);
+        property!(
+            editor.buffer[a - 1] == 0xa1,
+            "the byte before the range changed",
+        );
     }
     if b < length {
-        assert_eq!(editor.buffer[a], 0xb2);
+        property!(
+            editor.buffer[a] == 0xb2,
+            "the byte after the range did not move to its start",
+        );
     }
 }

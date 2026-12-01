@@ -19,23 +19,34 @@
 //! | `^K` | kill from the cursor to the end into the kill buffer |
 //! | `^U` | kill from the start to the cursor |
 //! | `^W` | kill the word before the cursor (blanks, then non-blanks) |
-//! | `^Y` | insert the kill buffer at the cursor |
+//! | `^Y` | insert the kill buffer at the cursor; refused with a bell when it does not fit |
 //! | Backspace (0x08, 0x7f), Delete | delete the character before, or under, the cursor |
-//! | Up, Down | step through history, the line in progress stashed |
+//! | Up, Down | step through history, the line in progress stashed; an edit to a shown entry lasts until the next Up or Down |
 //! | `^L` | clear the screen and repaint the prompt and the line |
-//! | CR, LF, CRLF | end the line ([`Event::Line`]) |
-//! | `^D` | [`Event::Eof`] on an empty line, delete under the cursor otherwise |
-//! | `^C` | discard the line ([`Event::Interrupt`]) |
-//! | `^Z` | discard the line ([`Event::Suspend`]) |
+//! | CR, LF, CRLF | end the line, echoing CR LF ([`Event::Line`]); CR CR and LF CR are two lines |
+//! | `^D` | [`Event::Eof`] on an empty line, with no echo; delete under the cursor otherwise |
+//! | `^C` | discard the line, echoing `^C` CR LF ([`Event::Interrupt`]) |
+//! | `^Z` | discard the line, echoing `^Z` CR LF ([`Event::Suspend`]) |
 //! | Tab | [`Event::Tab`], nothing echoed; the caller decides what it means |
 //!
 //! The arrow, Home, End and Delete keys arrive as `ESC [ ...` or `ESC O ...` sequences. An
 //! unrecognized final byte drops the whole sequence, and an X10 mouse report (`ESC [ M` and three
-//! payload bytes) is dropped with its payload. A second Escape is the same introducer.
+//! payload bytes) is dropped with its payload. A second Escape is the same introducer. A
+//! sequence's parameters do not change the key it names: `ESC [ 1 ; 5 D` (Control-Left) is Left.
 //!
 //! A byte at or above 0x80 is part of a UTF-8 character. The editor holds it until the character
 //! is whole, then inserts and echoes the character; it drops, without echo, a malformed sequence
 //! and a C1 control character (U+0080 to U+009F). Each character takes one column.
+
+//! # Reads and typed-ahead bytes
+//!
+//! A read begins with [`LineEditor::start_line`], which paints the prompt and the line, and ends
+//! with the line ([`Event::Line`]), `^C` or `^Z`. Between two reads the terminal belongs to the
+//! application, so the editor echoes nothing: a byte fed then is edited into the next line
+//! silently, and the next `start_line` paints the result once. Bytes fed before the first
+//! `start_line` are typed ahead in the same way. A line completed by a typed-ahead CR is
+//! returned without ever having been painted. History records each non-empty line that differs
+//! from the newest entry.
 
 //! # Limits
 //!

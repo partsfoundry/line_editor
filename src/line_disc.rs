@@ -65,14 +65,17 @@ const ESC: u8 = 0x1b;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Event {
-    /// A line is complete; read it with [`LineEditor::line`] before feeding the next byte.
+    /// A line is complete. [`LineEditor::line`] returns it until the next `Line`. While a read is
+    /// open, the editor has echoed CR LF.
     Line,
-    /// ^D on an empty line: end of input.
+    /// ^D on an empty line: end of input. Nothing is echoed.
     Eof,
-    /// ^C: the line in progress was discarded.
+    /// ^C: the line in progress was discarded. While a read is open, the editor has echoed `^C`
+    /// and CR LF.
     Interrupt,
     /// ^Z: the line in progress was discarded, and whoever runs a foreground job is asked to
-    /// suspend it (job control). At a prompt it is a fresh line, as `^C` is.
+    /// suspend it (job control). At a prompt it is a fresh line, as `^C` is. While a read is
+    /// open, the editor has echoed `^Z` and CR LF.
     Suspend,
     /// Tab: nothing was echoed and the line is unchanged. Whoever runs the engine decides what a
     /// Tab means, because completion needs a namespace the engine does not have.
@@ -126,7 +129,7 @@ enum EscapeState {
 /// ld.feed(0x02, &mut out); // ^B
 /// ld.feed(b'2', &mut out);
 ///
-/// // Carriage return ends the line. The caller reads it before feeding the next byte.
+/// // Carriage return ends the line, and `line` returns it.
 /// assert_eq!(ld.feed(b'\r', &mut out), Some(Event::Line));
 /// assert_eq!(ld.line(), b"123");
 ///
@@ -158,6 +161,10 @@ pub struct LineEditor {
     partial_length_bytes: usize,
     /// How many bytes the character in `partial` takes, from its leading byte.
     partial_expected_bytes: usize,
+    /// True while the prompt and the line are on the screen: from [`LineEditor::start_line`] or
+    /// [`LineEditor::resume_line`] until the line ends. Bytes fed while it is false are edited
+    /// without echo, and `start_line` paints them.
+    on_screen: bool,
 }
 
 /// Prints lengths and positions, never the bytes of a line, so a log of an editor does not carry
@@ -207,10 +214,12 @@ impl LineEditor {
             partial: [0; 4],
             partial_length_bytes: 0,
             partial_expected_bytes: 0,
+            on_screen: false,
         }
     }
 
-    /// The completed line, valid after [`Event::Line`] until the next one.
+    /// The completed line: after [`Event::Line`], that line, until the next `Event::Line`.
+    /// Feeding bytes and starting the next read leave it alone.
     pub fn line(&self) -> &[u8] {
         &self.done[..self.done_length_bytes]
     }
@@ -218,8 +227,8 @@ impl LineEditor {
     /// Discard whatever line is in progress: the edit buffer, the cursor, and any history
     /// browsing. History and the kill buffer are untouched, because neither belongs to the line
     /// that was in progress. No echo; the caller prints whatever tells the human why, or nothing
-    /// (`^C`'s own `"^C\r\n"` is the caller side of that choice, and a switch to raw mode
-    /// prints nothing at all).
+    /// (a switch to raw mode prints nothing at all). The `^C` and `^Z` keys do not need this
+    /// call: [`LineEditor::feed`] discards the line itself and echoes `^C` or `^Z` and CR LF.
     pub fn abandon(&mut self) {
         self.length_bytes = 0;
         self.cursor = 0;
@@ -234,6 +243,7 @@ impl LineEditor {
         let n = character_floor(prompt, MAXIMUM_PROMPT_BYTES);
         self.prompt[..n].copy_from_slice(&prompt[..n]);
         self.prompt_length_bytes = n;
+        self.on_screen = true;
     }
 
     /// The line being edited and the cursor's position in it, for a caller answering
@@ -242,11 +252,21 @@ impl LineEditor {
         (&self.buffer[..self.length_bytes], self.cursor)
     }
 
-    /// Insert `text` at the cursor as if it had been typed, echoing it. Printable characters only,
+    /// Insert `text` at the cursor as if it had been typed, echoing it, or, between two reads,
+    /// as typed-ahead bytes are (see [`start_line`](LineEditor::start_line)). Printable characters only,
     /// ASCII or UTF-8; a control character and a malformed UTF-8 sequence are skipped rather
     /// than inserted, so a completion cannot smuggle a control sequence into the line. A
     /// character that does not fit in [`MAXIMUM_LINE_BYTES`] is refused with a bell.
     pub fn insert_text(&mut self, text: &[u8], out: &mut (impl Sink + ?Sized)) {
+        if self.on_screen {
+            self.insert_text_echoing(text, out);
+        } else {
+            self.insert_text_echoing(text, &mut Unechoed);
+        }
+    }
+
+    /// [`LineEditor::insert_text`] with its echo going to `out`.
+    fn insert_text_echoing(&mut self, text: &[u8], out: &mut (impl Sink + ?Sized)) {
         for chunk in text.utf8_chunks() {
             for character in chunk.valid().chars() {
                 if !character.is_control() {
@@ -256,8 +276,11 @@ impl LineEditor {
         }
     }
 
-    /// Paint the prompt and the line again on a fresh row, cursor where it was. For a caller that
-    /// printed something between two keystrokes, as a completion listing does.
+    /// Paint the prompt and the line again, cursor where it was in the line. For a caller that
+    /// printed something between two keystrokes, as a completion listing does. It paints from
+    /// wherever the terminal's cursor is and sends no carriage return or line feed of its own,
+    /// so the caller first moves to the start of a fresh row, for example by ending what it
+    /// printed with CR LF.
     pub fn repaint(&mut self, out: &mut (impl Sink + ?Sized)) {
         if self.prompt_length_bytes > 0 {
             out.put(&self.prompt[..self.prompt_length_bytes]);
@@ -269,16 +292,53 @@ impl LineEditor {
     }
 
     /// Begin a read: remember `prompt` (for repaints) and paint it, followed by whatever the
-    /// user has already typed ahead. The caller calls it when its reader asks for a line.
+    /// user has already typed ahead. The caller calls it when its reader asks for a line, with
+    /// the terminal's cursor where the prompt goes.
+    ///
+    /// Typed-ahead bytes are the bytes fed before the first `start_line`, or after a line ends
+    /// ([`Event::Line`], [`Event::Interrupt`], [`Event::Suspend`]) and before the next
+    /// `start_line` or [`resume_line`](LineEditor::resume_line). The editor edits them as usual
+    /// but echoes nothing for them, not even a bell, because the terminal belongs to the
+    /// application between two reads; this call paints the result once. A line that a
+    /// typed-ahead CR completes is returned as [`Event::Line`] without ever having been painted.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use line_editor::{Event, LineEditor, Sink};
+    /// # struct Echo(Vec<u8>);
+    /// # impl Sink for Echo {
+    /// #     fn put(&mut self, bytes: &[u8]) { self.0.extend_from_slice(bytes); }
+    /// # }
+    /// let mut out = Echo(Vec::new());
+    /// let mut ld = LineEditor::new();
+    /// ld.start_line(b"> ", &mut out);
+    /// for b in b"one\rtwo" {
+    ///     ld.feed(*b, &mut out);
+    /// }
+    /// // "two" was typed ahead of the next read: edited, not echoed.
+    /// assert_eq!(out.0, b"> one\r\n");
+    /// ld.start_line(b"> ", &mut out);
+    /// assert_eq!(out.0, b"> one\r\n> two");
+    /// ```
     pub fn start_line(&mut self, prompt: &[u8], out: &mut (impl Sink + ?Sized)) {
         let n = character_floor(prompt, MAXIMUM_PROMPT_BYTES);
         self.prompt[..n].copy_from_slice(&prompt[..n]);
         self.prompt_length_bytes = n;
+        self.on_screen = true;
         self.repaint(out);
     }
 
     /// Feed one input byte; echo goes to `out`. Returns the [`Event`] the byte amounted to, or
     /// `None` when there is nothing for the caller to act on.
+    ///
+    /// Between the end of one line and the next [`start_line`](LineEditor::start_line), the byte
+    /// is edited into the next line but nothing goes to `out`; `start_line` says why.
+    ///
+    /// A CR ends a line, and so does an LF, except an LF right after a CR, which completes a
+    /// CRLF: CR CR is two lines, and LF CR is two lines, the second empty. A control sequence's
+    /// parameters do not change the key it names, so `ESC [ 1 ; 5 D` (Control-Left on many
+    /// terminals) is Left.
     ///
     /// # Examples
     ///
@@ -302,6 +362,15 @@ impl LineEditor {
     /// assert_eq!(ld.feed(b'\n', &mut out), None);
     /// ```
     pub fn feed(&mut self, b: u8, out: &mut (impl Sink + ?Sized)) -> Option<Event> {
+        if self.on_screen {
+            self.feed_echoing(b, out)
+        } else {
+            self.feed_echoing(b, &mut Unechoed)
+        }
+    }
+
+    /// [`LineEditor::feed`] with its echo going to `out`.
+    fn feed_echoing(&mut self, b: u8, out: &mut (impl Sink + ?Sized)) -> Option<Event> {
         // A bare LF right after a CR is the second half of a CRLF, not a second Enter.
         let was_cr = core::mem::replace(&mut self.last_was_cr, false);
         if b == b'\n' && was_cr {
@@ -332,12 +401,14 @@ impl LineEditor {
                 // merely fails a pending read).
                 out.put(b"^C\r\n");
                 self.abandon();
+                self.on_screen = false;
                 Some(Event::Interrupt)
             }
             0x1a => {
                 // ^Z: the same discard as ^C, and the caller decides what a suspend means.
                 out.put(b"^Z\r\n");
                 self.abandon();
+                self.on_screen = false;
                 Some(Event::Suspend)
             }
             b'\t' => Some(Event::Tab),
@@ -580,6 +651,7 @@ impl LineEditor {
         self.browse = None;
         // The prompt belonged to the read that just completed; the next read brings its own.
         self.prompt_length_bytes = 0;
+        self.on_screen = false;
         Event::Line
     }
 
@@ -657,16 +729,16 @@ impl LineEditor {
         csi_left(out, self.columns(self.cursor, self.length_bytes));
     }
 
+    /// Insert the whole kill buffer at the cursor, or, when it does not fit, nothing and a bell,
+    /// as typing refuses a character that does not fit. An empty kill buffer yanks nothing,
+    /// silently.
     fn yank(&mut self, out: &mut (impl Sink + ?Sized)) {
-        // What fits, ending on a character boundary so that no half character enters the line.
-        let n = character_floor(
-            &self.kill[..self.kill_length_bytes],
-            MAXIMUM_LINE_BYTES - self.length_bytes,
-        );
+        let n = self.kill_length_bytes;
         if n == 0 {
-            if self.kill_length_bytes > 0 {
-                out.put(&[BEL]); // there was something to yank and no room for it
-            }
+            return;
+        }
+        if n > MAXIMUM_LINE_BYTES - self.length_bytes {
+            out.put(&[BEL]);
             return;
         }
         self.buffer
@@ -736,7 +808,8 @@ impl LineEditor {
     }
 
     /// Up arrow: show the previous (older) history entry. The first press stashes the line in
-    /// progress so browsing is non-destructive.
+    /// progress so browsing is non-destructive. An edit made to a shown entry lasts until the
+    /// next Up or Down, which shows a stored entry again; only Enter keeps it, as a new line.
     fn history_previous(&mut self, out: &mut (impl Sink + ?Sized)) {
         let k = match self.browse {
             None => {
@@ -795,6 +868,13 @@ impl LineEditor {
         }
         out.put(b"\x1b[K");
     }
+}
+
+/// The sink for bytes fed while the line is not on the screen: it keeps nothing.
+struct Unechoed;
+
+impl Sink for Unechoed {
+    fn put(&mut self, _bytes: &[u8]) {}
 }
 
 /// True for a byte that continues a UTF-8 character rather than starting one.

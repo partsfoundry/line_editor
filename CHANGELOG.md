@@ -21,6 +21,18 @@ sentence beside it.
 - The editor accepts UTF-8 text and edits it one character at a time.
 - The documentation describes the crate in its own terms, every fallible function has an Errors
   section, every public type has an example, and the manifest names the documentation.
+- `^Y` inserts the whole kill buffer or, when it does not fit, nothing and a bell, as typing
+  refuses a character that does not fit; it used to insert what fit and drop the rest silently.
+- The editor edits bytes fed after a line ends, or before the first `start_line`, without echo,
+  and the next `start_line` paints them once. It used to echo them when fed and paint them again
+  after the prompt.
+- The rustdoc says that `feed` echoes `^C` and `^Z`, that `repaint` paints from the terminal's
+  cursor, how long `line` stays valid, how carriage return (CR) and line feed (LF) pair, and what
+  `expand_output` does with a `\r\n`. The README says how to run one proof, what a passing run
+  prints and costs, how to check a falsification patch, how to fuzz and how to check the minimum
+  Rust version.
+- The proof harnesses assert with `kani::assert` and a fixed message. A failing run names the
+  property. Kani prints a placeholder for an `assert!` message in a `no_std` crate.
 
 ## BUGS
 

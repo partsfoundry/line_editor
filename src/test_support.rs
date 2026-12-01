@@ -122,8 +122,28 @@ impl Sink for Screen {
     }
 }
 
+/// An editor whose read has begun with an empty prompt, on a fresh screen: what a caller has once
+/// its reader asks for a line. Without the read, the editor would echo nothing.
+pub(super) fn reading() -> (LineEditor, Screen) {
+    let (mut d, mut s) = (LineEditor::new(), Screen::new());
+    d.start_line(b"", &mut s);
+    (d, s)
+}
+
+/// Feed `bytes` as a caller whose reader always waits does: each line that ends (a line, an
+/// interrupt or a suspend) is followed at once by the next read, with an empty prompt, so no byte
+/// is typed ahead of a read.
 pub(super) fn feed_all(d: &mut LineEditor, s: &mut Screen, bytes: &[u8]) -> Vec<Event> {
-    bytes.iter().filter_map(|&b| d.feed(b, s)).collect()
+    let mut events = Vec::new();
+    for &b in bytes {
+        if let Some(event) = d.feed(b, s) {
+            if matches!(event, Event::Line | Event::Interrupt | Event::Suspend) {
+                d.start_line(b"", s);
+            }
+            events.push(event);
+        }
+    }
+    events
 }
 
 /// Every byte the queue holds, oldest first, read `chunk` bytes at a time. Bounded at one read per

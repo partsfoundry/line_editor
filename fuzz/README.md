@@ -8,14 +8,14 @@ cargo +nightly fuzz list
 cargo +nightly fuzz build
 ```
 
-The weekly workflow runs every target for five minutes. To run one by hand, give libFuzzer a scratch directory first, so that what it finds does not land among the committed inputs:
+The weekly workflow runs every target for five minutes. No starting inputs are committed. To run one by hand, give libFuzzer a scratch directory for the inputs it finds, and bound the run in seconds:
 
 ```sh
 mkdir -p "$TMPDIR/work"
-cargo +nightly fuzz run <target> "$TMPDIR/work" corpus/<target>
+cargo +nightly fuzz run <target> "$TMPDIR/work" -- -max_total_time=60
 ```
 
-Each `corpus/<target>` directory holds the inputs a run starts from. A crash input is not committed: it becomes a regression test in the crate, beside the code it broke.
+A crash input lands in `fuzz/artifacts/<target>/`, which git ignores. It is not committed: it becomes a regression test in the crate, beside the code it broke.
 
 ## `line_editor_feed` and `line_editor_handoff`
 

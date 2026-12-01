@@ -5,12 +5,14 @@ of the range, so after the delete it points into bytes that now belong to the ta
 end of the shortened line. Backspace and forward delete never leave the cursor inside the range
 (it is at one end), so only a range that spans the cursor shows the defect.
 
-Expected to fail: the harness's check that the cursor lands on `a` when it was inside the range.
+Expected to fail: the harness's assertion "a cursor inside the range did not land at its start",
+which Kani prints as the description of the failed check. The same run also reports an index out
+of bounds in `delete_range`'s repaint, which reads the line from the cursor it left too far right.
 
 diff --git a/src/line_disc.rs b/src/line_disc.rs
 --- a/src/line_disc.rs
 +++ b/src/line_disc.rs
-@@ -647,7 +647,7 @@
+@@ -719,7 +719,7 @@ impl LineEditor {
          self.cursor = if old_cursor >= b {
              old_cursor - removed
          } else {

@@ -18,7 +18,7 @@ result.
   falsification patch existed, because the README did not give the name.
 - Task text, in short: get the crate building and its tests and proofs passing from the README;
   then, in a separate crate with a path dependency on the clone, write a program that drives the
-  editor through what the docs describe; then write up what the crate is. It was asked to say
+  editor through what the docs describe; then write up what the crate is. Its instructions also told it to say
   whenever it guessed and to write down every question it would have asked a person.
 - Every cargo and Kani command ran under a 12 GiB memory cap.
 
@@ -53,7 +53,7 @@ Kani printed two warnings and still reported success: `use of an unstable featur
 7. Should a caller stop feeding bytes after `Event::Line` until it calls `start_line`?
 8. Should `^Y` ring a bell when the kill buffer does not fit, as typing does?
 9. Does `repaint` start its own fresh row?
-10. Who prints `^C` and CR LF, the editor or the caller?
+10. Who prints `^C` and the carriage return (CR) and line feed (LF) after it, the editor or the caller?
 11. Are empty lines added to history, and what does `ESC [ 1 ; 5 D` do?
 
 ## Findings, and what changed
@@ -68,30 +68,31 @@ Kani printed two warnings and still reported success: `use of an unstable featur
    quoted the final summary line only in part. It now lists them, says why the warnings do not
    mean failure, and quotes the whole line.
 5. The README said a falsified harness fails "at its own assertion", but every failed check read
-   Kani's placeholder for a message formatted at run time, and one was an index panic. The harness
-   assertions now carry fixed messages, which Kani prints, and each patch and the README name the
-   message to expect and the index failure that comes with it.
+   Kani's placeholder for a message formatted at run time, and one was an index panic. In a
+   `no_std` crate Kani 0.68.0 prints that placeholder even for `assert!` with a fixed message, so
+   the harnesses now assert with `kani::assert` and a fixed message, which Kani prints. Each patch
+   and the README name the message to expect and the index failure that comes with it.
 6. The README did not say how to check the minimum Rust version. It now gives the command, and
    says why 1.88: the UTF-8 decoding uses `let` chains.
 7. The README described no fuzzing. It now names both targets and shows a bounded run into a
    scratch directory, and `fuzz/README.md` no longer points at a corpus directory that does not
    exist.
-8. `^Y` inserted only the part of the kill buffer that fit, silently, while the limits say a
-   character that does not fit is refused with a bell. A yank that does not fit is now refused
-   whole with a bell, and tests cover the refusal, a yank that fits exactly and a yank that would
-   split a character.
-9. Bytes fed after a line ended were echoed when fed and painted again by `start_line`, so the
+8. `^Y` inserted only the part of the kill buffer that fit, silently, while the limits say the
+   editor refuses a character that does not fit, with a bell. The editor now refuses a yank that
+   does not fit, whole and with a bell, and tests cover the refusal, a yank that fits exactly and
+   a yank that would split a character.
+9. The editor echoed bytes fed after a line ended, and `start_line` painted them again, so the
    screen showed them twice. The editor now echoes nothing between the end of a line and the next
    `start_line` or `resume_line`, because the terminal belongs to the application then, and
    `start_line` paints the line once. Its rustdoc, the crate docs and the README say so, and two
-   tests cover it, after a line and after `^C`.
+   tests cover it, after a line and after `^C` and `^Z`.
 10. The `repaint` rustdoc said it paints "on a fresh row", but it sends no line break. It now says
     the caller moves to a fresh row first.
 11. The `abandon` rustdoc implied the caller prints `^C` and CR LF, but `feed` echoes it, and `^Z`
     likewise. The rustdoc of `abandon` and of each event, and the key tables, now say what each
     echoes.
-12. Empty lines staying out of history, how CR and LF pair, `ESC [ 1 ; 5 D` acting as Left, and an
-    edit to a recalled entry being lost on Up or Down were undocumented. The crate docs and the
+12. The docs did not say that history leaves out empty lines, how CR and LF pair, that
+    `ESC [ 1 ; 5 D` acts as Left, or that Up or Down discards an edit to a recalled entry. The crate docs and the
     README now state each.
 13. The `Sink::put` rustdoc referred to "the byte-feeding methods below", which the page does not
     list. It now names the functions that call it.

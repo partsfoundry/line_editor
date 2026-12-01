@@ -25,6 +25,6 @@ built it for the three bare-metal targets, proved both Kani harnesses in about 1
 6 gigabytes of peak memory, turned one harness red with its falsification patch, checked the
 minimum Rust version, and built and ran a program of its own against the crate, without reading
 any source file. Kani was already installed, so the run did not show whether the README's install
-steps work. It found two behaviour defects, `^Y` truncating silently and typed-ahead bytes echoed
+steps work. It found two behavior defects, `^Y` truncating silently and typed-ahead bytes echoed
 twice, and thirteen gaps in the README and rustdoc; the change that recorded the run fixed all
 fifteen. The full record is in [the run appendix](stranger-test-run-2026-12-01.md).

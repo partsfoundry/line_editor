@@ -290,7 +290,9 @@ impl LineEditor {
     }
 
     /// An editor built from the state [`LineEditor::save`] wrote, read from `reader`. It carries
-    /// on where the saved one stopped, and no history entry is being browsed.
+    /// on where the saved one stopped, and no history entry is being browsed. It echoes nothing
+    /// until the caller calls [`LineEditor::start_line`], which paints the prompt and the line,
+    /// or [`LineEditor::resume_line`], when the screen already shows them.
     ///
     /// The [`Writer`] example saves and restores an editor.
     ///

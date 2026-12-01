@@ -44,8 +44,14 @@ fn a_control_sequence_leaves_the_cursor_inside_the_line() {
     };
     let byte: u8 = kani::any();
     let _ = editor.continue_escape(state, byte, &mut Discard);
-    assert!(editor.cursor <= editor.length_bytes);
-    assert!(editor.length_bytes <= LONGEST);
+    assert!(
+        editor.cursor <= editor.length_bytes,
+        "a control sequence left the cursor past the end of the line"
+    );
+    assert!(
+        editor.length_bytes <= LONGEST,
+        "a control sequence grew the line"
+    );
 }
 
 /// Falsification: replayable `falsifications/line_disc.verification.a_range_delete_removes_exactly_its_range.patch`
@@ -69,17 +75,35 @@ fn a_range_delete_removes_exactly_its_range() {
         editor.buffer[b] = 0xb2;
     }
     editor.delete_range(a, b, &mut Discard);
-    assert_eq!(editor.length_bytes, length - (b - a));
+    assert!(
+        editor.length_bytes == length - (b - a),
+        "the line did not shorten by the range"
+    );
     if cursor >= b {
-        assert_eq!(editor.cursor, cursor - (b - a));
+        assert!(
+            editor.cursor == cursor - (b - a),
+            "a cursor at or past the range did not move back by the range"
+        );
     } else {
-        assert_eq!(editor.cursor, a);
+        assert!(
+            editor.cursor == a,
+            "a cursor inside the range did not land at its start"
+        );
     }
-    assert!(editor.cursor <= editor.length_bytes);
+    assert!(
+        editor.cursor <= editor.length_bytes,
+        "the delete left the cursor past the end of the line"
+    );
     if a > 0 {
-        assert_eq!(editor.buffer[a - 1], 0xa1);
+        assert!(
+            editor.buffer[a - 1] == 0xa1,
+            "the byte before the range changed"
+        );
     }
     if b < length {
-        assert_eq!(editor.buffer[a], 0xb2);
+        assert!(
+            editor.buffer[a] == 0xb2,
+            "the byte after the range did not move to its start"
+        );
     }
 }

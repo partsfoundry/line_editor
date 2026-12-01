@@ -37,8 +37,15 @@
 /// ```
 pub trait Sink {
     /// Write echo bytes out. Never called with an empty slice, so an implementation may treat a
-    /// call as a message to send. Called synchronously from the byte-feeding methods below, so a
-    /// `Sink` that blocks blocks the whole discipline.
+    /// call as a message to send. Called synchronously from every function that takes a sink
+    /// ([`LineEditor::feed`], [`LineEditor::start_line`], [`LineEditor::repaint`],
+    /// [`LineEditor::insert_text`] and [`expand_output`]), so a `Sink` that blocks blocks the
+    /// caller of that function.
+    ///
+    /// [`LineEditor::feed`]: crate::LineEditor::feed
+    /// [`LineEditor::start_line`]: crate::LineEditor::start_line
+    /// [`LineEditor::repaint`]: crate::LineEditor::repaint
+    /// [`LineEditor::insert_text`]: crate::LineEditor::insert_text
     fn put(&mut self, bytes: &[u8]);
 }
 
@@ -52,9 +59,12 @@ impl<S: Sink + ?Sized> Sink for &mut S {
     }
 }
 
-/// Output-side processing: translate `\n` to `\r\n` so applications can speak Unix newlines to
-/// a serial terminal that wants a carriage return. Everything else, ANSI included, passes
-/// through untouched: the terminal belongs to the application when it is printing.
+/// Output-side processing: translate every `\n` to `\r\n` so applications can speak Unix
+/// newlines to a serial terminal that wants a carriage return. Everything else, ANSI included,
+/// passes through untouched: the terminal belongs to the application when it is printing.
+///
+/// The translation does not look at the byte before a `\n`, so a `\r\n` in `source` comes out
+/// as `\r\r\n`, which a terminal shows the same way.
 ///
 /// # Examples
 ///

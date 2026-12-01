@@ -7,13 +7,14 @@ past the last byte. Either half alone is harmless, since the bounded search stop
 the line, so the defect needs both; the unit test of a move off either end of the line also
 catches it, by the move it echoes.
 
-Expected to fail: the harness's `assert!(editor.cursor <= editor.length_bytes)`, on a line whose
-cursor sits at its end when the sequence `CSI C` arrives.
+Expected to fail: the harness's assertion "a control sequence left the cursor past the end of the
+line", on a line whose cursor sits at its end when the sequence `CSI C` arrives. Kani prints that
+message as the description of the failed check.
 
 diff --git a/src/line_disc.rs b/src/line_disc.rs
 --- a/src/line_disc.rs
 +++ b/src/line_disc.rs
-@@ -688,7 +688,7 @@
+@@ -760,7 +760,7 @@ impl LineEditor {
      }
  
      fn right(&mut self, out: &mut (impl Sink + ?Sized)) {
@@ -22,7 +23,7 @@ diff --git a/src/line_disc.rs b/src/line_disc.rs
              self.cursor = self.next_boundary(self.cursor);
              out.put(b"\x1b[C");
          }
-@@ -732,7 +732,7 @@
+@@ -804,7 +804,7 @@ impl LineEditor {
      fn next_boundary(&self, at: usize) -> usize {
          (at + 1..self.length_bytes)
              .find(|&i| !is_continuation(self.buffer[i]))

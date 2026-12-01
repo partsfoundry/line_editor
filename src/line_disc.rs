@@ -602,13 +602,17 @@ impl LineEditor {
 
     /// ^W: move the word before the cursor (blanks, then non-blanks) into the kill buffer.
     fn kill_word_before(&mut self, out: &mut (impl Sink + ?Sized)) {
-        let mut a = self.cursor;
-        while a > 0 && self.buffer[a - 1] == b' ' {
-            a -= 1;
-        }
-        while a > 0 && self.buffer[a - 1] != b' ' {
-            a -= 1;
-        }
+        let blanks = self.buffer[..self.cursor]
+            .iter()
+            .rev()
+            .take_while(|&&b| b == b' ')
+            .count();
+        let word = self.buffer[..self.cursor - blanks]
+            .iter()
+            .rev()
+            .take_while(|&&b| b != b' ')
+            .count();
+        let a = self.cursor - blanks - word;
         self.kill[..self.cursor - a].copy_from_slice(&self.buffer[a..self.cursor]);
         self.kill_length_bytes = self.cursor - a;
         self.delete_range(a, self.cursor, out);

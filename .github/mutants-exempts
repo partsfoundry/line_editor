@@ -3,4 +3,4 @@
 # A line without a reason is refused, and a line naming a survivor that no longer exists is
 # refused too, so this list can only shrink by a diff that says why.
 
-src/line_disc.rs:919 # a larger sequence buffer in csi_move sends the same bytes: only its first 3 + DIGITS bytes are ever written or put
+src/line_disc.rs: replace + with * in csi_move # a larger sequence buffer in csi_move sends the same bytes: only its first 3 + DIGITS bytes are ever written or put

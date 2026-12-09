@@ -3,6 +3,10 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
+## 0.1.0-pre.2
+
+- Every count of bytes puts a quantity word before `_bytes`. The `Debug` output of `Writer` shows `written_length_bytes` and `buffer_capacity_bytes` in place of `written_bytes` and `buffer_bytes`, and that of `Reader` shows `read_length_bytes` and `buffer_length_bytes` in place of `read_bytes` and `buffer_bytes`. The writer's buffer is room, so it is a capacity, and the reader's buffer is the extent of the saved blob, so it is a length. The private `partial_expected_bytes` is now `partial_expected_length_bytes`. No behavior changes.
+
 ## 0.1.0-pre.1
 
 - First version.

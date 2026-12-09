@@ -160,7 +160,7 @@ pub struct LineEditor {
     partial: [u8; 4],
     partial_length_bytes: usize,
     /// How many bytes the character in `partial` takes, from its leading byte.
-    partial_expected_bytes: usize,
+    partial_expected_length_bytes: usize,
     /// True while the prompt and the line are on the screen: from [`LineEditor::start_line`] or
     /// [`LineEditor::resume_line`] until the line ends. Bytes fed while it is false are edited
     /// without echo, and `start_line` paints them.
@@ -213,7 +213,7 @@ impl LineEditor {
             last_was_cr: false,
             partial: [0; 4],
             partial_length_bytes: 0,
-            partial_expected_bytes: 0,
+            partial_expected_length_bytes: 0,
             on_screen: false,
         }
     }
@@ -476,7 +476,7 @@ impl LineEditor {
         if !is_continuation(b) {
             // A leading byte starts a character, abandoning any half received.
             self.partial_length_bytes = 0;
-            self.partial_expected_bytes = match b {
+            self.partial_expected_length_bytes = match b {
                 0xc2..=0xdf => 2,
                 0xe0..=0xef => 3,
                 0xf0..=0xf4 => 4,
@@ -491,7 +491,7 @@ impl LineEditor {
         }
         self.partial[self.partial_length_bytes] = b;
         self.partial_length_bytes += 1;
-        if self.partial_length_bytes < self.partial_expected_bytes {
+        if self.partial_length_bytes < self.partial_expected_length_bytes {
             return;
         }
         let (partial, n) = (self.partial, self.partial_length_bytes);

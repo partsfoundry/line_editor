@@ -117,8 +117,8 @@ impl<'a> Writer<'a> {
 impl fmt::Debug for Writer<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Writer")
-            .field("written_bytes", &self.at)
-            .field("buffer_bytes", &self.buffer.len())
+            .field("written_length_bytes", &self.at)
+            .field("buffer_capacity_bytes", &self.buffer.len())
             .field("full", &self.full)
             .finish()
     }
@@ -268,8 +268,8 @@ impl<'a> Reader<'a> {
 impl fmt::Debug for Reader<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Reader")
-            .field("read_bytes", &self.at)
-            .field("buffer_bytes", &self.buffer.len())
+            .field("read_length_bytes", &self.at)
+            .field("buffer_length_bytes", &self.buffer.len())
             .finish()
     }
 }

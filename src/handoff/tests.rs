@@ -366,12 +366,12 @@ fn the_framing_types_debug_shows_positions_and_not_the_bytes() {
     w.field(b"secret");
     assert_eq!(
         format!("{w:?}"),
-        "Writer { written_bytes: 18, buffer_bytes: 64, full: false }"
+        "Writer { written_length_bytes: 18, buffer_capacity_bytes: 64, full: false }"
     );
     let n = w.finish().unwrap();
     let r = handoff::Reader::new(&page[..n]).unwrap();
     assert_eq!(
         format!("{r:?}"),
-        "Reader { read_bytes: 8, buffer_bytes: 18 }"
+        "Reader { read_length_bytes: 8, buffer_length_bytes: 18 }"
     );
 }

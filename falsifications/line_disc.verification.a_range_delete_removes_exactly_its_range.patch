@@ -9,10 +9,12 @@ Expected to fail: the harness's assertion "a cursor inside the range did not lan
 which Kani prints as the description of the failed check. The same run also reports an index out
 of bounds in `delete_range`'s repaint, which reads the line from the cursor it left too far right.
 
+Region: 1 src/line_disc.rs LineEditor::delete_range sha256:10827ebd0f1e8197a551674f0fbecb3343dc441f6eb00498742978a22adf66fd
+
 diff --git a/src/line_disc.rs b/src/line_disc.rs
 --- a/src/line_disc.rs
 +++ b/src/line_disc.rs
-@@ -719,7 +719,7 @@ impl LineEditor {
+@@ -723,7 +723,7 @@
          self.cursor = if old_cursor >= b {
              old_cursor - removed
          } else {

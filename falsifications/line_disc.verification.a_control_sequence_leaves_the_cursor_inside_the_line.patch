@@ -11,10 +11,13 @@ Expected to fail: the harness's assertion "a control sequence left the cursor pa
 line", on a line whose cursor sits at its end when the sequence `CSI C` arrives. Kani prints that
 message as the description of the failed check.
 
+Region: 1 src/line_disc.rs LineEditor::right sha256:a8085ff204898b0cd18170cab935e516f3ccdcbcd6f37acf423efa93df03b0be
+Region: 2 src/line_disc.rs LineEditor::next_boundary sha256:5aeb789f8e5873ac2ff1e2f45853c62d6baf30b5707a57998af90d3cdf8f817f
+
 diff --git a/src/line_disc.rs b/src/line_disc.rs
 --- a/src/line_disc.rs
 +++ b/src/line_disc.rs
-@@ -760,7 +760,7 @@ impl LineEditor {
+@@ -764,7 +764,7 @@
      }
  
      fn right(&mut self, out: &mut (impl Sink + ?Sized)) {
@@ -23,7 +26,7 @@ diff --git a/src/line_disc.rs b/src/line_disc.rs
              self.cursor = self.next_boundary(self.cursor);
              out.put(b"\x1b[C");
          }
-@@ -804,7 +804,7 @@ impl LineEditor {
+@@ -808,7 +808,7 @@
      fn next_boundary(&self, at: usize) -> usize {
          (at + 1..self.length_bytes)
              .find(|&i| !is_continuation(self.buffer[i]))

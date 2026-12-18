@@ -2,6 +2,9 @@ name: proofs
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
+  # A queued entry builds on current main and waits for the checks to report there.
+  merge_group:
+    types: [checks_requested]
   # The push on main is what the release gate reads. A pull request's runs are recorded at the
   # pull request's head SHA, never at the merge commit a release dispatches at, so without this
   # trigger no release can pass the gate.
@@ -16,4 +19,4 @@ jobs:
   # Kani, the falsification replay and, for a crate that depends on loom, its loom models. A crate
   # whose models need a preemption bound passes `loom-max-preemptions: <n>` under `with:`.
   proofs:
-    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@2400a46c8633fd7e261bd4e99b972072525751d3 # v29
+    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@cc7b36fa1475ada66bbf95bf7e0572dcb845952a # v34

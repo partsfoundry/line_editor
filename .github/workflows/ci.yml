@@ -2,6 +2,9 @@ name: check
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
+  # A queued entry builds on current main and waits for the checks to report there.
+  merge_group:
+    types: [checks_requested]
   # The push on main is what the release gate reads. A pull request's runs are recorded at the
   # pull request's head SHA, never at the merge commit a release dispatches at, so without this
   # trigger no release can pass the gate.

@@ -422,9 +422,9 @@ fn right_arrow_moves_and_stops_at_end() {
 }
 
 /// A CSI with a ';' (shift-Delete, `ESC [ 3 ; 2 ~`) still dispatches on the first
-/// parameter: the ';' advances to the second slot instead of aborting the sequence.
+/// parameter: the ';2' is parsed as a modifier instead of aborting the sequence.
 #[test]
-fn csi_second_parameter_is_parsed() {
+fn csi_modifier_parameter_is_parsed() {
     let (mut d, mut s) = reading();
     feed_all(&mut d, &mut s, b"abc\x01"); // ^A, cursor on 'a'
     feed_all(&mut d, &mut s, b"\x1b[3;2~"); // delete under cursor, modifier ignored
